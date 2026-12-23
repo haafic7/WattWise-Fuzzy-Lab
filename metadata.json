@@ -1,0 +1,6 @@
+{
+  "name": "Fuzzy Logic-Based Household Energy Management",
+  "description": "Interactive Mamdani fuzzy inference system evaluating household occupancy and electricity consumption to determine household energy-saving levels.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
