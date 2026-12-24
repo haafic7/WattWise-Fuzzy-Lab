@@ -13,21 +13,82 @@ interface MembershipGraphProps {
   currentValue: number;
   degrees: MembershipDegrees;
   markerLabel?: string;
+  embedded?: boolean;
 }
 
 const LABELS: FuzzyLabel[] = ['Low', 'Medium', 'High'];
+
+const LABEL_TEXT_FILL: Record<FuzzyLabel, string> = {
+  Low: 'fill-blue-700 dark:fill-blue-300',
+  Medium: 'fill-amber-700 dark:fill-amber-300',
+  High: 'fill-emerald-700 dark:fill-emerald-300',
+};
+
+interface ResolvedLabelItem {
+  label: FuzzyLabel;
+  deg: number;
+  dotY: number;
+  labelY: number;
+}
+
+function resolveVerticalCollisions(
+  items: Array<{ label: FuzzyLabel; deg: number; dotY: number }>,
+  minY: number,
+  maxY: number,
+  minGap: number
+): ResolvedLabelItem[] {
+  if (items.length === 0) return [];
+  const sorted: ResolvedLabelItem[] = [...items]
+    .sort((a, b) => a.dotY - b.dotY)
+    .map((item) => ({ ...item, labelY: item.dotY }));
+
+  // Symmetric nudge for close pairs
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const gap = sorted[i + 1].labelY - sorted[i].labelY;
+      if (gap < minGap) {
+        const push = (minGap - gap) / 2;
+        sorted[i].labelY -= push;
+        sorted[i + 1].labelY += push;
+      }
+    }
+    // Clamp inside bounds
+    for (const item of sorted) {
+      item.labelY = Math.max(minY, Math.min(maxY, item.labelY));
+    }
+  }
+
+  // Forward pass to enforce strict separation
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].labelY - sorted[i - 1].labelY < minGap) {
+      sorted[i].labelY = sorted[i - 1].labelY + minGap;
+    }
+  }
+  // Backward pass if pushed past bottom edge
+  if (sorted[sorted.length - 1].labelY > maxY) {
+    sorted[sorted.length - 1].labelY = maxY;
+    for (let i = sorted.length - 2; i >= 0; i--) {
+      if (sorted[i + 1].labelY - sorted[i].labelY < minGap) {
+        sorted[i].labelY = Math.max(minY, sorted[i + 1].labelY - minGap);
+      }
+    }
+  }
+
+  return sorted;
+}
 
 export const MembershipGraph: React.FC<MembershipGraphProps> = ({
   variable,
   currentValue,
   degrees,
   markerLabel,
+  embedded = false,
 }) => {
   const [hoverX, setHoverX] = useState<number | null>(null);
 
   const width = 520;
-  const height = 270;
-  const pad = { top: 22, right: 20, bottom: 44, left: 48 };
+  const height = embedded ? 236 : 278;
+  const pad = { top: embedded ? 18 : 24, right: 20, bottom: embedded ? 44 : 48, left: 62 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
@@ -103,7 +164,8 @@ export const MembershipGraph: React.FC<MembershipGraphProps> = ({
     setHoverX(domainVal);
   };
 
-  const activeX = hoverX !== null ? hoverX : currentValue;
+  const isHovering = hoverX !== null;
+  const activeX = isHovering ? hoverX : currentValue;
   const activeDegrees: MembershipDegrees = useMemo(() => {
     if (hoverX === null) return degrees;
     return {
@@ -113,28 +175,69 @@ export const MembershipGraph: React.FC<MembershipGraphProps> = ({
     };
   }, [hoverX, degrees, variable]);
 
+  const activeSvgX = toSvgX(activeX);
+  const flipDotLabelsLeft = activeSvgX > pad.left + plotW - 96;
+
+  // Resolve vertical positions for active curves (μ > 0) so overlapping dots/axis tags stay readable
+  const resolvedActiveLabels = useMemo(() => {
+    const activeItems = LABELS.filter((label) => activeDegrees[label] > 0).map((label) => ({
+      label,
+      deg: activeDegrees[label],
+      dotY: toSvgY(activeDegrees[label]),
+    }));
+    return resolveVerticalCollisions(activeItems, pad.top + 8, pad.top + plotH - 9, 18);
+  }, [activeDegrees, pad.top, plotH]);
+
+  const activeXText = isHovering
+    ? hoverX.toFixed(variable.max <= 10 ? 1 : 0)
+    : variable.id === 'saving'
+      ? currentValue.toFixed(2)
+      : String(currentValue);
+  const xTagW = Math.max(30, activeXText.length * 7.2 + 12);
+  const xTagCenterX = Math.min(
+    Math.max(activeSvgX, pad.left + xTagW / 2),
+    pad.left + plotW - xTagW / 2
+  );
+
   const patternId = `overlap-hatch-${variable.id}`;
 
   return (
-    <div className="bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">{variable.name}</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Range: {variable.min}–{variable.max} {variable.unit}
-          </p>
-        </div>
-        <div className="text-right font-mono tabular-nums">
-          <div className="text-xs text-slate-500 dark:text-slate-400">
-            {hoverX !== null ? 'Inspecting' : markerLabel || 'Current'}
+    <div
+      className={
+        embedded
+          ? 'pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-3'
+          : 'bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col gap-4'
+      }
+    >
+      {!embedded ? (
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              {variable.name}
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Range: {variable.min}–{variable.max} {variable.unit}
+            </p>
           </div>
-          <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            {hoverX !== null
-              ? `${hoverX.toFixed(variable.max <= 10 ? 1 : 0)} ${variable.unit}`
-              : `${variable.id === 'saving' ? currentValue.toFixed(2) : currentValue} ${variable.unit}`}
+          <div className="text-right font-mono tabular-nums">
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              {isHovering ? 'Inspecting' : markerLabel || 'Current'}
+            </div>
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {activeXText} {variable.unit}
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="font-medium text-slate-500 dark:text-slate-400">
+            Membership degree (μ)
+          </span>
+          <span className="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+            {isHovering ? `Inspect: ${activeXText} ${variable.unit}` : 'Hover curve to probe'}
+          </span>
+        </div>
+      )}
 
       {/* SVG Graph */}
       <div className="w-full overflow-hidden">
@@ -154,13 +257,24 @@ export const MembershipGraph: React.FC<MembershipGraphProps> = ({
               patternTransform="rotate(45 0 0)"
               patternUnits="userSpaceOnUse"
             >
-              <line x1="0" y1="0" x2="0" y2="6" stroke="#475569" strokeWidth="1.2" strokeOpacity="0.24" />
+              <line
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="6"
+                stroke="#475569"
+                strokeWidth="1.2"
+                strokeOpacity="0.24"
+              />
             </pattern>
           </defs>
 
-          {/* Horizontal Grid Lines */}
+          {/* Horizontal Grid Lines & Static Y-Axis Ticks */}
           {yTicks.map((tick) => {
             const y = toSvgY(tick);
+            const obscuredByActive = resolvedActiveLabels.some(
+              (item) => Math.abs(item.labelY - y) < 11
+            );
             return (
               <g key={tick}>
                 <line
@@ -176,7 +290,9 @@ export const MembershipGraph: React.FC<MembershipGraphProps> = ({
                   x={pad.left - 8}
                   y={y + 4}
                   textAnchor="end"
-                  className="fill-slate-500 dark:fill-slate-400 font-mono text-[11px]"
+                  className={`fill-slate-500 dark:fill-slate-400 font-mono text-[10.5px] transition-opacity ${
+                    obscuredByActive ? 'opacity-0' : 'opacity-100'
+                  }`}
                 >
                   {tick.toFixed(2).replace(/\.00$/, '.0')}
                 </text>
@@ -184,9 +300,10 @@ export const MembershipGraph: React.FC<MembershipGraphProps> = ({
             );
           })}
 
-          {/* Vertical Grid Lines & X-Axis Ticks */}
+          {/* Vertical Grid Lines & Static X-Axis Ticks */}
           {xTicks.map((tick) => {
             const x = toSvgX(tick);
+            const obscuredByActive = Math.abs(x - xTagCenterX) < xTagW * 0.55 + 10;
             return (
               <g key={tick}>
                 <line
@@ -199,9 +316,11 @@ export const MembershipGraph: React.FC<MembershipGraphProps> = ({
                 />
                 <text
                   x={x}
-                  y={pad.top + plotH + 18}
+                  y={pad.top + plotH + 17}
                   textAnchor="middle"
-                  className="fill-slate-600 dark:fill-slate-400 font-mono text-[11px]"
+                  className={`fill-slate-600 dark:fill-slate-400 font-mono text-[10.5px] transition-opacity ${
+                    obscuredByActive ? 'opacity-0' : 'opacity-100'
+                  }`}
                 >
                   {Number.isInteger(tick) ? tick : tick.toFixed(1)}
                 </text>
@@ -219,10 +338,10 @@ export const MembershipGraph: React.FC<MembershipGraphProps> = ({
             {variable.name} ({variable.unit})
           </text>
           <text
-            x={14}
+            x={13}
             y={pad.top + plotH / 2}
             textAnchor="middle"
-            transform={`rotate(-90 14 ${pad.top + plotH / 2})`}
+            transform={`rotate(-90 13 ${pad.top + plotH / 2})`}
             className="fill-slate-500 dark:fill-slate-400 text-[11px] font-medium"
           >
             Membership Degree (μ)
@@ -269,19 +388,22 @@ export const MembershipGraph: React.FC<MembershipGraphProps> = ({
 
           {/* Current / Hover Indicator Vertical Line */}
           <line
-            x1={toSvgX(activeX)}
+            x1={activeSvgX}
             y1={pad.top}
-            x2={toSvgX(activeX)}
+            x2={activeSvgX}
             y2={pad.top + plotH}
-            className={hoverX !== null ? 'stroke-slate-500 dark:stroke-slate-400' : 'stroke-slate-900 dark:stroke-slate-100'}
+            className={
+              isHovering
+                ? 'stroke-slate-600 dark:stroke-slate-300'
+                : 'stroke-slate-900 dark:stroke-slate-100'
+            }
             strokeWidth="1.75"
             strokeDasharray="4 3"
           />
 
-          {/* Intersection Points */}
+          {/* Horizontal Projection Lines & Intersection Dots */}
           {LABELS.map((label) => {
             const deg = activeDegrees[label];
-            const cx = toSvgX(activeX);
             const cy = toSvgY(deg);
             return (
               <g key={`dot-${label}`}>
@@ -289,22 +411,143 @@ export const MembershipGraph: React.FC<MembershipGraphProps> = ({
                   <line
                     x1={pad.left}
                     y1={cy}
-                    x2={cx}
+                    x2={activeSvgX}
                     y2={cy}
                     stroke={FUZZY_COLORS[label].stroke}
-                    strokeWidth="1"
-                    strokeDasharray="2 3"
-                    strokeOpacity="0.6"
+                    strokeWidth="1.1"
+                    strokeDasharray="2.5 3"
+                    strokeOpacity="0.72"
                   />
                 )}
                 <circle
-                  cx={cx}
+                  cx={activeSvgX}
                   cy={cy}
                   r={deg > 0 ? 5 : 3.5}
                   fill={deg > 0 ? FUZZY_COLORS[label].stroke : '#FFFFFF'}
                   stroke={FUZZY_COLORS[label].stroke}
                   strokeWidth="2"
                 />
+              </g>
+            );
+          })}
+
+          {/* Highlighted Active X-Axis Value Callout */}
+          <g aria-label={`Active X value ${activeXText}`}>
+            <line
+              x1={activeSvgX}
+              y1={pad.top + plotH}
+              x2={activeSvgX}
+              y2={pad.top + plotH + 5}
+              className="stroke-slate-900 dark:stroke-slate-100"
+              strokeWidth="1.5"
+            />
+            <rect
+              x={xTagCenterX - xTagW / 2}
+              y={pad.top + plotH + 5}
+              width={xTagW}
+              height={17}
+              rx="3"
+              className="fill-slate-900 dark:fill-slate-100"
+            />
+            <text
+              x={xTagCenterX}
+              y={pad.top + plotH + 17}
+              textAnchor="middle"
+              className="fill-white dark:fill-slate-900 font-mono text-[10.5px] font-bold"
+            >
+              {activeXText}
+            </text>
+          </g>
+
+          {/* Highlighted Active Y-Axis Value Callouts (only μ > 0) */}
+          {resolvedActiveLabels.map((item) => {
+            const yText = item.deg.toFixed(3);
+            const yTagW = 36;
+            const yTagX = pad.left - yTagW - 4;
+            const isNudged = Math.abs(item.labelY - item.dotY) > 1.5;
+            return (
+              <g key={`y-axis-tag-${item.label}`}>
+                {isNudged ? (
+                  <path
+                    d={`M ${pad.left - 4} ${item.labelY} L ${pad.left - 2} ${item.dotY} L ${pad.left} ${item.dotY}`}
+                    fill="none"
+                    stroke={FUZZY_COLORS[item.label].stroke}
+                    strokeWidth="1"
+                    strokeOpacity="0.8"
+                  />
+                ) : (
+                  <line
+                    x1={pad.left - 4}
+                    y1={item.dotY}
+                    x2={pad.left}
+                    y2={item.dotY}
+                    stroke={FUZZY_COLORS[item.label].stroke}
+                    strokeWidth="1.4"
+                  />
+                )}
+                <rect
+                  x={yTagX}
+                  y={item.labelY - 7.5}
+                  width={yTagW}
+                  height={15}
+                  rx="3"
+                  className="fill-white dark:fill-slate-900"
+                  stroke={FUZZY_COLORS[item.label].stroke}
+                  strokeWidth="1.2"
+                />
+                <text
+                  x={yTagX + yTagW / 2}
+                  y={item.labelY + 3.5}
+                  textAnchor="middle"
+                  className={`font-mono text-[9.5px] font-bold ${LABEL_TEXT_FILL[item.label]}`}
+                >
+                  {yText}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Beside-Dot Live Coordinate Labels (only μ > 0, flipped near right edge, nudged on overlap) */}
+          {resolvedActiveLabels.map((item) => {
+            const dotLabelText = `${item.label} ${item.deg.toFixed(3)}`;
+            const boxW = Math.max(66, dotLabelText.length * 6.05 + 10);
+            const boxH = 16;
+            const boxX = flipDotLabelsLeft ? activeSvgX - 9 - boxW : activeSvgX + 9;
+            const boxY = item.labelY - boxH / 2;
+            const edgeX = flipDotLabelsLeft ? boxX + boxW : boxX;
+            const isNudged = Math.abs(item.labelY - item.dotY) > 1.5;
+
+            return (
+              <g key={`dot-label-${item.label}`} className="pointer-events-none">
+                {isNudged && (
+                  <line
+                    x1={activeSvgX + (flipDotLabelsLeft ? -5 : 5)}
+                    y1={item.dotY}
+                    x2={edgeX}
+                    y2={item.labelY}
+                    stroke={FUZZY_COLORS[item.label].stroke}
+                    strokeWidth="1"
+                    strokeOpacity="0.65"
+                  />
+                )}
+                <rect
+                  x={boxX}
+                  y={boxY}
+                  width={boxW}
+                  height={boxH}
+                  rx="3"
+                  className="fill-white/95 dark:fill-slate-900/95"
+                  stroke={FUZZY_COLORS[item.label].stroke}
+                  strokeWidth="1"
+                />
+                <text
+                  x={boxX + boxW / 2}
+                  y={item.labelY + 3.5}
+                  textAnchor="middle"
+                  className={`font-mono text-[9.5px] font-bold ${LABEL_TEXT_FILL[item.label]}`}
+                >
+                  {dotLabelText}
+                </text>
               </g>
             );
           })}
@@ -341,7 +584,10 @@ export const MembershipGraph: React.FC<MembershipGraphProps> = ({
                   {deg.toFixed(3)}
                 </span>
               </div>
-              <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-1 truncate" title={formatMFParams(variable.sets[label])}>
+              <div
+                className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-1 truncate"
+                title={formatMFParams(variable.sets[label])}
+              >
                 {variable.sets[label].type === 'trapezoidal' ? 'Trap' : 'Tri'} (
                 {variable.sets[label].points.join(', ')})
               </div>
@@ -350,13 +596,17 @@ export const MembershipGraph: React.FC<MembershipGraphProps> = ({
         })}
       </div>
 
-      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block w-3 h-3 rounded-xs border border-slate-300 dark:border-slate-700 bg-slate-200/70 dark:bg-slate-700/70" />
-          Hatched areas indicate overlapping fuzzy sets
-        </span>
-        <span className="font-mono text-slate-400 dark:text-slate-500">Hover graph to probe</span>
-      </div>
+      {!embedded && (
+        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block w-3 h-3 rounded-xs border border-slate-300 dark:border-slate-700 bg-slate-200/70 dark:bg-slate-700/70" />
+            Hatched areas indicate overlapping fuzzy sets
+          </span>
+          <span className="font-mono text-slate-400 dark:text-slate-500">
+            Hover graph to probe
+          </span>
+        </div>
+      )}
     </div>
   );
 };

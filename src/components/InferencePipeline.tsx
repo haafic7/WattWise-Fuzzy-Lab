@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FUZZY_COLORS, FuzzyInferenceResult, FuzzyLabel } from '../utils/fuzzyLogic';
 import { AggregationCentroidGraph } from './AggregationCentroidGraph';
+import { CogCalculationPanel } from './CogCalculationPanel';
 
 interface InferencePipelineProps {
   result: FuzzyInferenceResult;
@@ -24,7 +25,7 @@ export const InferencePipeline: React.FC<InferencePipelineProps> = ({ result }) 
         </h2>
         <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 max-w-3xl">
           Live mathematical trace through Fuzzification (3 inputs), Rule Evaluation (27 rules via
-          MIN), Mamdani MIN Implication, MAX Aggregation, and Centroid Defuzzification.
+          MIN), Mamdani MIN Implication, MAX Aggregation, and Centre of Gravity (COG) Defuzzification.
         </p>
       </div>
 
@@ -187,7 +188,7 @@ export const InferencePipeline: React.FC<InferencePipelineProps> = ({ result }) 
         </div>
       </div>
 
-      {/* Stage 3, 4 & 5: Implication, Aggregation & Centroid Defuzzification */}
+      {/* Stage 3, 4 & 5: Implication, Aggregation & COG Defuzzification */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <div className="lg:col-span-8">
           <AggregationCentroidGraph result={result} />
@@ -200,10 +201,10 @@ export const InferencePipeline: React.FC<InferencePipelineProps> = ({ result }) 
                 Steps 3, 4 & 5
               </p>
               <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                Implication, Aggregation & Centroid
+                Implication, Aggregation & COG
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Mamdani MIN clipping, MAX union, and Center of Area numerical integration
+                Mamdani MIN clipping, MAX union, and discrete Centre of Gravity (COG) summation
               </p>
             </div>
 
@@ -228,38 +229,38 @@ export const InferencePipeline: React.FC<InferencePipelineProps> = ({ result }) 
 
             <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
               <div className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Step 5: Centroid Defuzzification (COA)
+                Step 5: Centre of Gravity (COG)
               </div>
 
               <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg p-3 font-mono text-xs text-slate-800 dark:text-slate-200 space-y-1.5">
                 <div className="text-slate-500 dark:text-slate-400">Formula:</div>
                 <div className="font-semibold">
-                  z* = ∫ z · μ_agg(z) dz / ∫ μ_agg(z) dz
+                  COG = Σ μ_A(x) · x / Σ μ_A(x)
                 </div>
               </div>
 
               <div className="space-y-2 text-xs font-mono tabular-nums">
                 <div className="flex items-center justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-600 dark:text-slate-400">Numerator (Moment)</span>
+                  <span className="text-slate-600 dark:text-slate-400">Numerator (Σ μ·x)</span>
                   <span className="font-semibold text-slate-900 dark:text-slate-100">
                     {result.numeratorAreaMoment.toFixed(2)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-600 dark:text-slate-400">Denominator (Area)</span>
+                  <span className="text-slate-600 dark:text-slate-400">Denominator (Σ μ)</span>
                   <span className="font-semibold text-slate-900 dark:text-slate-100">
                     {result.denominatorArea.toFixed(4)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between py-1 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-600 dark:text-slate-400">Integration Step (Δz)</span>
+                  <span className="text-slate-600 dark:text-slate-400">Sampling Step (Δz)</span>
                   <span className="text-slate-700 dark:text-slate-300">
                     {result.sampleStep}% ({result.sampleCount} pts)
                   </span>
                 </div>
                 <div className="flex items-center justify-between pt-1">
                   <span className="text-slate-700 dark:text-slate-200 font-sans font-semibold">
-                    Final Crisp Output (z*)
+                    Final COG Output
                   </span>
                   <span className="text-base font-bold text-slate-900 dark:text-slate-100">
                     {result.crispOutput.toFixed(2)}%
@@ -283,6 +284,9 @@ export const InferencePipeline: React.FC<InferencePipelineProps> = ({ result }) 
           </div>
         </div>
       </div>
+
+      {/* Real-Time Full COG (Centre of Gravity) Formula & Worked Calculation */}
+      <CogCalculationPanel result={result} />
     </section>
   );
 };

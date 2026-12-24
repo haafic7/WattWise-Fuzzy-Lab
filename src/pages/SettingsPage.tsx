@@ -224,7 +224,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <div>
             <dt className="text-slate-500 dark:text-slate-400">Inference Engine</dt>
             <dd className="font-mono text-slate-900 dark:text-slate-100 mt-0.5">
-              Mamdani FIS · 3 Inputs · 27 Rules · Centroid COA
+              Mamdani FIS · 3 Inputs · 27 Rules · COG
             </dd>
           </div>
           <div>

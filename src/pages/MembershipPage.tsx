@@ -47,7 +47,7 @@ const SECTIONS: Array<{
     number: '4',
     role: 'Output Variable',
     explanation:
-      'Models the recommended Energy Saving Level (0–100%). Low (0, 0, 20, 40), Medium (30, 50, 70), and High (60, 80, 100, 100) are clipped during Mamdani implication, combined with MAX aggregation, and defuzzified using the Centroid method.',
+      'Models the recommended Energy Saving Level (0–100%). Low (0, 0, 20, 40), Medium (30, 50, 70), and High (60, 80, 100, 100) are clipped during Mamdani implication, combined with MAX aggregation, and defuzzified using the Centre of Gravity (COG) method.',
   },
 ];
 
@@ -94,7 +94,7 @@ export const MembershipPage: React.FC<MembershipPageProps> = ({ result }) => {
                   variable={variable}
                   currentValue={currentMap[sec.key]}
                   degrees={degreesMap[sec.key]}
-                  markerLabel={sec.key === 'saving' ? 'Centroid Output' : 'Current Input'}
+                  markerLabel={sec.key === 'saving' ? 'COG Output' : 'Current Input'}
                 />
               </div>
 

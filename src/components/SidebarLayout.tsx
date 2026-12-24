@@ -5,7 +5,6 @@ import {
   BookOpenCheck,
   Briefcase,
   FlaskConical,
-  Home,
   Info,
   LayoutDashboard,
   Lightbulb,
@@ -27,7 +26,6 @@ export interface NavItemConfig {
 }
 
 export const NAV_ITEMS: NavItemConfig[] = [
-  { id: 'intro', label: 'Introduction', shortLabel: 'Home', icon: Home },
   { id: 'dashboard', label: 'Dashboard', shortLabel: 'Dashboard', icon: LayoutDashboard },
   { id: 'lab', label: 'Fuzzy Laboratory', shortLabel: 'Fuzzy Lab', icon: FlaskConical },
   { id: 'membership', label: 'Membership Functions', shortLabel: 'Membership', icon: Activity },
@@ -102,6 +100,8 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({
         <button
           type="button"
           onClick={() => handleSelectPage('intro')}
+          title="Return to WattWise landing page"
+          aria-label="Return to WattWise landing page"
           className="flex items-center gap-2.5 text-left cursor-pointer group"
         >
           <div className="w-9 h-9 rounded-lg bg-slate-900 dark:bg-blue-600 text-white flex items-center justify-center shrink-0">
@@ -286,7 +286,7 @@ export const SidebarLayout: React.FC<SidebarLayoutProps> = ({
               · Smarter Energy Decisions. More Efficient Homes.
             </div>
             <div className="font-mono">
-              3 Inputs · 27 IF-THEN Rules · Mamdani MIN-MAX · Centroid COA
+              3 Inputs · 27 IF-THEN Rules · Mamdani MIN-MAX · COG
             </div>
           </div>
         </footer>

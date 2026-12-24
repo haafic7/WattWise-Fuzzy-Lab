@@ -180,7 +180,7 @@ export const ExplanationPanel: React.FC<ExplanationPanelProps> = ({ result }) =>
           </ul>
         </div>
 
-        {/* Step 4 & 5: Aggregation & Centroid */}
+        {/* Step 4 & 5: Aggregation & COG */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-6 border-b border-slate-100 dark:border-slate-800">
           <div className="space-y-2">
             <div className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
@@ -200,14 +200,14 @@ export const ExplanationPanel: React.FC<ExplanationPanelProps> = ({ result }) =>
 
           <div className="space-y-2">
             <div className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400">
-              07. Centroid Defuzzification (Center of Area)
+              07. Centre of Gravity (COG) Defuzzification
             </div>
             <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-              Integrating the aggregated area at a 0.05% step resolution determines its exact
-              geometric balance point:
+              Sampling the aggregated output at every 10% point (0, 10, …, 100) determines its
+              Centre of Gravity (COG):
             </p>
             <div className="text-xs font-mono text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg p-3 tabular-nums">
-              z* = {numeratorAreaMoment.toFixed(2)} / {denominatorArea.toFixed(4)} ={' '}
+              COG = {numeratorAreaMoment.toFixed(2)} / {denominatorArea.toFixed(4)} ={' '}
               <strong className="text-slate-900 dark:text-slate-100">
                 {crispOutput.toFixed(2)}%
               </strong>

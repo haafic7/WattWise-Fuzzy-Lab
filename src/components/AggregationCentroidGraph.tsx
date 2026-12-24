@@ -13,10 +13,12 @@ interface AggregationCentroidGraphProps {
 
 const LABELS: FuzzyLabel[] = ['Low', 'Medium', 'High'];
 
-export const AggregationCentroidGraph: React.FC<AggregationCentroidGraphProps> = ({ result }) => {
+export const AggregationCentroidGraph: React.FC<AggregationCentroidGraphProps> = ({
+  result,
+}) => {
   const width = 680;
-  const height = 295;
-  const pad = { top: 28, right: 24, bottom: 46, left: 50 };
+  const height = 326;
+  const pad = { top: 24, right: 24, bottom: 76, left: 54 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
@@ -36,17 +38,16 @@ export const AggregationCentroidGraph: React.FC<AggregationCentroidGraphProps> =
       base[label] = `M ${pts.join(' L ')}`;
     }
 
-    // Subsample aggregation curve every 4 points (0.2% step -> 501 points) for crisp fast SVG rendering
-    const sampled = result.aggregationCurve.filter((_, idx) => idx % 4 === 0);
+    const curve = result.aggregationCurve;
 
     const buildClippedArea = (key: 'lowClipped' | 'mediumClipped' | 'highClipped') => {
-      const pts = sampled.map(
+      const pts = curve.map(
         (p) => `${toSvgX(p.z).toFixed(2)},${toSvgY(p[key]).toFixed(2)}`
       );
       return `M ${toSvgX(0).toFixed(2)},${toSvgY(0).toFixed(2)} L ${pts.join(' L ')} L ${toSvgX(100).toFixed(2)},${toSvgY(0).toFixed(2)} Z`;
     };
 
-    const aggLinePts = sampled.map(
+    const aggLinePts = curve.map(
       (p) => `${toSvgX(p.z).toFixed(2)},${toSvgY(p.aggregated).toFixed(2)}`
     );
 
@@ -65,25 +66,29 @@ export const AggregationCentroidGraph: React.FC<AggregationCentroidGraphProps> =
     };
   }, [result.aggregationCurve]);
 
-  const centroidX = toSvgX(result.crispOutput);
-  const yTicks = [0, 0.25, 0.5, 0.75, 1];
-  const xTicks = [0, 20, 40, 60, 80, 100];
+  const cogX = toSvgX(result.crispOutput);
+  const clampedBoxX = Math.min(Math.max(cogX, pad.left + 44), pad.left + plotW - 44);
+  const yTicks = [0, 0.2, 0.4, 0.6, 0.8, 1];
+  const xTicks = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
   return (
     <div className="bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h4 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Aggregated Output & Centroid Defuzzification
+            Aggregated Output & COG Defuzzification
           </h4>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            MAX-aggregated envelope of clipped consequents with Center of Area (z*)
+            MAX-aggregated envelope with vertical white sample lines at each 10% point and COG
+            marker
           </p>
         </div>
         <div className="flex items-center gap-4 text-xs font-mono tabular-nums">
           <div>
-            <span className="text-slate-500 dark:text-slate-400">z* = </span>
-            <span className="font-semibold text-slate-900 dark:text-slate-100">{result.crispOutput.toFixed(2)}%</span>
+            <span className="text-slate-500 dark:text-slate-400">COG = </span>
+            <span className="font-semibold text-slate-900 dark:text-slate-100">
+              {result.crispOutput.toFixed(2)}%
+            </span>
           </div>
           <div>
             <span className="text-slate-500 dark:text-slate-400">Class: </span>
@@ -99,35 +104,20 @@ export const AggregationCentroidGraph: React.FC<AggregationCentroidGraphProps> =
           viewBox={`0 0 ${width} ${height}`}
           className="w-full h-auto select-none"
           role="img"
-          aria-label="Aggregated fuzzy output membership function and centroid marker"
+          aria-label="Aggregated fuzzy output membership function with vertical white sample lines and COG marker"
         >
-          {/* Classification Zone Bands along bottom */}
+          {/* Plot border frame matching textbook graph */}
           <rect
-            x={toSvgX(0)}
-            y={pad.top + plotH - 4}
-            width={toSvgX(40) - toSvgX(0)}
-            height={4}
-            fill={FUZZY_COLORS.Low.stroke}
-            fillOpacity="0.35"
-          />
-          <rect
-            x={toSvgX(40)}
-            y={pad.top + plotH - 4}
-            width={toSvgX(70) - toSvgX(40)}
-            height={4}
-            fill={FUZZY_COLORS.Medium.stroke}
-            fillOpacity="0.35"
-          />
-          <rect
-            x={toSvgX(70)}
-            y={pad.top + plotH - 4}
-            width={toSvgX(100) - toSvgX(70)}
-            height={4}
-            fill={FUZZY_COLORS.High.stroke}
-            fillOpacity="0.35"
+            x={pad.left}
+            y={pad.top}
+            width={plotW}
+            height={plotH}
+            fill="none"
+            className="stroke-slate-300 dark:stroke-slate-700"
+            strokeWidth="1"
           />
 
-          {/* Grid */}
+          {/* Subtle horizontal gridlines */}
           {yTicks.map((tick) => {
             const y = toSvgY(tick);
             return (
@@ -138,36 +128,43 @@ export const AggregationCentroidGraph: React.FC<AggregationCentroidGraphProps> =
                   x2={pad.left + plotW}
                   y2={y}
                   className="stroke-slate-200 dark:stroke-slate-800"
-                  strokeDasharray={tick === 0 ? undefined : '3 3'}
+                  strokeDasharray={tick === 0 || tick === 1 ? undefined : '3 3'}
+                />
+                <line
+                  x1={pad.left - 5}
+                  y1={y}
+                  x2={pad.left}
+                  y2={y}
+                  className="stroke-slate-500 dark:stroke-slate-400"
+                  strokeWidth="1"
                 />
                 <text
-                  x={pad.left - 8}
+                  x={pad.left - 9}
                   y={y + 4}
                   textAnchor="end"
-                  className="fill-slate-500 dark:fill-slate-400 font-mono text-[11px]"
+                  className="fill-slate-600 dark:fill-slate-400 font-mono text-[11px]"
                 >
-                  {tick.toFixed(2).replace(/\.00$/, '.0')}
+                  {tick.toFixed(1)}
                 </text>
               </g>
             );
           })}
 
-          {xTicks.map((tick) => {
-            const x = toSvgX(tick);
-            return (
-              <g key={tick}>
-                <line x1={x} y1={pad.top} x2={x} y2={pad.top + plotH} className="stroke-slate-100 dark:stroke-slate-800/70" />
-                <text
-                  x={x}
-                  y={pad.top + plotH + 18}
-                  textAnchor="middle"
-                  className="fill-slate-600 dark:fill-slate-400 font-mono text-[11px]"
-                >
-                  {tick}%
-                </text>
-              </g>
-            );
-          })}
+          {/* Horizontal reference clip lines (like textbook horizontal bars across plot) */}
+          {LABELS.map((label) =>
+            result.clippedHeights[label] > 0 ? (
+              <line
+                key={`hclip-${label}`}
+                x1={pad.left}
+                y1={toSvgY(result.clippedHeights[label])}
+                x2={pad.left + plotW}
+                y2={toSvgY(result.clippedHeights[label])}
+                stroke={FUZZY_COLORS[label].stroke}
+                strokeOpacity="0.35"
+                strokeWidth="1"
+              />
+            ) : null
+          )}
 
           {/* Reference Unclipped Curves (Dashed) */}
           {LABELS.map((label) => (
@@ -176,8 +173,8 @@ export const AggregationCentroidGraph: React.FC<AggregationCentroidGraphProps> =
               d={basePaths[label]}
               fill="none"
               stroke={FUZZY_COLORS[label].stroke}
-              strokeOpacity="0.35"
-              strokeWidth="1.5"
+              strokeOpacity="0.3"
+              strokeWidth="1.25"
               strokeDasharray="4 4"
             />
           ))}
@@ -193,85 +190,157 @@ export const AggregationCentroidGraph: React.FC<AggregationCentroidGraphProps> =
             ) : null
           )}
 
-          {/* MAX-Aggregated Composite Shaded Area & Bold Envelope */}
-          <path d={aggregatedAreaPath} className="fill-slate-900/10 dark:fill-slate-100/15" />
+          {/* MAX-Aggregated Composite Shaded Area (medium-slate so white vertical lines stand out crisply) */}
+          <path
+            d={aggregatedAreaPath}
+            className="fill-slate-500/45 dark:fill-slate-300/35"
+          />
+
+          {/* Vertical White Sample Lines inside the shaded area at each 10% discrete COG point */}
+          {result.discreteSamples.map((sample) => {
+            if (sample.mu <= 1e-6 || sample.z === 0 || sample.z === 100) return null;
+            const x = toSvgX(sample.z);
+            const yTop = toSvgY(sample.mu);
+            const yBottom = toSvgY(0);
+            return (
+              <line
+                key={`white-sample-${sample.z}`}
+                x1={x}
+                y1={yBottom}
+                x2={x}
+                y2={yTop}
+                stroke="#FFFFFF"
+                strokeWidth="2"
+                strokeLinecap="butt"
+              />
+            );
+          })}
+
+          {/* Bold Aggregated Outer Envelope */}
           <path
             d={aggregatedLinePath}
             fill="none"
             className="stroke-slate-900 dark:stroke-slate-100"
-            strokeWidth="2.75"
+            strokeWidth="2"
             strokeLinejoin="round"
           />
 
-          {/* Axes */}
+          {/* Left & Bottom Axis Lines */}
           <line
             x1={pad.left}
             y1={pad.top}
             x2={pad.left}
             y2={pad.top + plotH}
-            stroke="#94A3B8"
-            strokeWidth="1.2"
+            className="stroke-slate-700 dark:stroke-slate-300"
+            strokeWidth="1.3"
           />
           <line
             x1={pad.left}
             y1={pad.top + plotH}
             x2={pad.left + plotW}
             y2={pad.top + plotH}
-            stroke="#94A3B8"
-            strokeWidth="1.2"
+            className="stroke-slate-700 dark:stroke-slate-300"
+            strokeWidth="1.3"
           />
+
+          {/* X-Axis Ticks & Labels */}
+          {xTicks.map((tick) => {
+            const x = toSvgX(tick);
+            return (
+              <g key={tick}>
+                <line
+                  x1={x}
+                  y1={pad.top + plotH}
+                  x2={x}
+                  y2={pad.top + plotH + 5}
+                  className="stroke-slate-500 dark:stroke-slate-400"
+                  strokeWidth="1"
+                />
+                <text
+                  x={x}
+                  y={pad.top + plotH + 18}
+                  textAnchor="middle"
+                  className="fill-slate-600 dark:fill-slate-400 font-mono text-[11px]"
+                >
+                  {tick}
+                </text>
+              </g>
+            );
+          })}
 
           {/* Axis Titles */}
           <text
             x={pad.left + plotW / 2}
             y={height - 6}
             textAnchor="middle"
-            className="fill-slate-500 text-[11px] font-medium"
+            className="fill-slate-500 dark:fill-slate-400 text-[11px] font-medium"
           >
-            Energy Saving Level (%)
+            Energy Saving Level (%) — Z →
           </text>
           <text
-            x={14}
+            x={15}
             y={pad.top + plotH / 2}
             textAnchor="middle"
-            transform={`rotate(-90 14 ${pad.top + plotH / 2})`}
-            className="fill-slate-500 text-[11px] font-medium"
+            transform={`rotate(-90 15 ${pad.top + plotH / 2})`}
+            className="fill-slate-500 dark:fill-slate-400 text-[11px] font-medium"
           >
-            Aggregated μ(z)
+            Degree of Membership μ(z)
           </text>
 
-          {/* Centroid Vertical Line & Callout */}
-          <line
-            x1={centroidX}
-            y1={pad.top - 4}
-            x2={centroidX}
-            y2={pad.top + plotH}
-            stroke="#DC2626"
-            strokeWidth="2"
-          />
-          <circle cx={centroidX} cy={pad.top + plotH} r={4.5} fill="#DC2626" />
-          <g
-            transform={`translate(${Math.min(
-              Math.max(centroidX, pad.left + 58),
-              pad.left + plotW - 58
-            )}, ${pad.top - 8})`}
-          >
-            <rect
-              x="-52"
-              y="-16"
-              width="104"
-              height="20"
-              rx="4"
-              fill="#0F172A"
+          {/* COG Indicator: crisp downward white triangle, arrow stem, and boxed COG value */}
+          <g>
+            {/* Subtle vertical guide from curve down to pointer */}
+            <line
+              x1={cogX}
+              y1={pad.top}
+              x2={cogX}
+              y2={pad.top + plotH - 14}
+              stroke="#DC2626"
+              strokeWidth="1.5"
+              strokeDasharray="4 3"
+              strokeOpacity="0.65"
             />
-            <text
-              x="0"
-              y="-2.5"
-              textAnchor="middle"
-              className="fill-white font-mono text-[11px] font-semibold"
-            >
-              Centroid: {result.crispOutput.toFixed(2)}%
-            </text>
+            {/* Stem crossing x-axis to COG value box */}
+            <line
+              x1={cogX}
+              y1={pad.top + plotH - 8}
+              x2={cogX}
+              y2={pad.top + plotH + 26}
+              className="stroke-slate-900 dark:stroke-slate-100"
+              strokeWidth="1.6"
+            />
+            {/* Arrowhead pointing down into COG box */}
+            <polygon
+              points={`${cogX - 3.5},${pad.top + plotH + 24} ${cogX + 3.5},${pad.top + plotH + 24} ${cogX},${pad.top + plotH + 30}`}
+              className="fill-slate-900 dark:fill-slate-100"
+            />
+            {/* Textbook downward white triangle marker above axis */}
+            <polygon
+              points={`${cogX - 6},${pad.top + plotH - 18} ${cogX + 6},${pad.top + plotH - 18} ${cogX},${pad.top + plotH - 7}`}
+              fill="#FFFFFF"
+              stroke="#0F172A"
+              strokeWidth="1.4"
+            />
+            {/* Boxed COG Result Label */}
+            <g transform={`translate(${clampedBoxX}, ${pad.top + plotH + 31})`}>
+              <rect
+                x="-44"
+                y="0"
+                width="88"
+                height="22"
+                rx="3"
+                className="fill-white dark:fill-slate-950 stroke-slate-900 dark:stroke-slate-200"
+                strokeWidth="1.3"
+              />
+              <text
+                x="0"
+                y="14.5"
+                textAnchor="middle"
+                className="fill-slate-900 dark:fill-slate-100 font-mono text-[11px] font-bold"
+              >
+                COG: {result.crispOutput.toFixed(2)}%
+              </text>
+            </g>
           </g>
         </svg>
       </div>
@@ -281,15 +350,17 @@ export const AggregationCentroidGraph: React.FC<AggregationCentroidGraphProps> =
         <div className="flex flex-wrap items-center gap-4 text-slate-600 dark:text-slate-400">
           <span className="flex items-center gap-1.5">
             <span className="inline-block w-4 h-0.5 bg-slate-900 dark:bg-slate-100" />
-            MAX Aggregated Envelope
+            Aggregated Envelope
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="inline-block w-4 h-0.5 border-t-2 border-dashed border-slate-400" />
-            Unclipped Output Sets
+            <span className="inline-flex items-center justify-center w-4 h-3.5 bg-slate-500/55 rounded-[2px]">
+              <span className="inline-block w-[2px] h-full bg-white" />
+            </span>
+            Sampled Points (Δz = 10%)
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="inline-block w-0.5 h-3.5 bg-red-600" />
-            Centroid (z*)
+            <span className="inline-block w-0.5 h-3.5 bg-red-600/80" />
+            COG Marker
           </span>
         </div>
 

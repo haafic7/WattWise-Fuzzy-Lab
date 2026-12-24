@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { runMamdaniInference, VARIABLES } from './utils/fuzzyLogic';
 import {
   EvaluationRecord,
@@ -10,7 +10,9 @@ import {
   WattWiseSettings,
 } from './utils/storage';
 import { PageId } from './types/navigation';
+import { LandingLayout } from './components/LandingLayout';
 import { SidebarLayout } from './components/SidebarLayout';
+import { TransitionTarget, WorkspaceTransition } from './components/WorkspaceTransition';
 import { AnimatedPowerFieldBackground } from './components/AnimatedPowerFieldBackground';
 import { ColorfulCursorTrail } from './components/ColorfulCursorTrail';
 import { IntroPage } from './pages/IntroPage';
@@ -41,6 +43,19 @@ const VALID_PAGES: PageId[] = [
   'settings',
 ];
 
+const PAGE_LABELS: Record<PageId, string> = {
+  intro: 'WattWise',
+  dashboard: 'Dashboard',
+  lab: 'Fuzzy Laboratory',
+  membership: 'Membership Functions',
+  rules: 'Rule Base',
+  recommendations: 'Energy Recommendations',
+  reports: 'Analysis & Reports',
+  services: 'Our Services',
+  about: 'About Us',
+  settings: 'Settings',
+};
+
 function getInitialPage(): PageId {
   if (typeof window === 'undefined') return 'intro';
   const rawHash = window.location.hash.replace(/^#/, '') as PageId;
@@ -55,6 +70,27 @@ export default function App() {
   const [evaluations, setEvaluations] = useState<EvaluationRecord[]>(() => loadEvaluations());
   const [settings, setSettings] = useState<WattWiseSettings>(() => loadSettings());
   const [pointer, setPointer] = useState<{ x: number; y: number }>({ x: 0.5, y: 0.35 });
+  const [transitionTarget, setTransitionTarget] = useState<TransitionTarget | null>(null);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  const transitionTimersRef = useRef<{ swap?: number; finish?: number }>({});
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mq.matches);
+    const handleChange = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener('change', handleChange);
+    return () => mq.removeEventListener('change', handleChange);
+  }, []);
+
+  // Clean up any pending transition timers on unmount
+  useEffect(() => {
+    const timers = transitionTimersRef.current;
+    return () => {
+      if (timers.swap) window.clearTimeout(timers.swap);
+      if (timers.finish) window.clearTimeout(timers.finish);
+    };
+  }, []);
 
   // Sync Tailwind dark class with settings.theme
   useEffect(() => {
@@ -85,6 +121,29 @@ export default function App() {
       window.location.hash = page;
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Animated transition when crossing from the standalone landing page into the workspace
+  const handleEnterWorkspace = (page: PageId) => {
+    const targetPage = page === 'intro' ? 'dashboard' : page;
+    if (transitionTarget) return;
+
+    const swapDelay = prefersReducedMotion ? 40 : 420;
+    const totalDuration = prefersReducedMotion ? 120 : 720;
+
+    setTransitionTarget({ label: PAGE_LABELS[targetPage] });
+
+    transitionTimersRef.current.swap = window.setTimeout(() => {
+      setActivePage(targetPage);
+      if (window.location.hash !== `#${targetPage}`) {
+        window.location.hash = targetPage;
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }, swapDelay);
+
+    transitionTimersRef.current.finish = window.setTimeout(() => {
+      setTransitionTarget(null);
+    }, totalDuration);
   };
 
   const result = useMemo(
@@ -150,10 +209,8 @@ export default function App() {
     setPointer({ x, y });
   };
 
-  const renderPage = () => {
+  const renderWorkspacePage = () => {
     switch (activePage) {
-      case 'intro':
-        return <IntroPage onNavigate={handleNavigate} />;
       case 'dashboard':
         return (
           <DashboardPage
@@ -207,6 +264,15 @@ export default function App() {
             onResetApplicationData={handleResetApplicationData}
           />
         );
+      default:
+        return (
+          <DashboardPage
+            currentResult={result}
+            evaluations={evaluations}
+            onNavigate={handleNavigate}
+            onLoadEvaluation={handleLoadEvaluation}
+          />
+        );
     }
   };
 
@@ -224,18 +290,35 @@ export default function App() {
         />
       )}
 
-      <SidebarLayout
-        activePage={activePage}
-        onNavigate={handleNavigate}
-        theme={settings.theme}
-        onToggleTheme={handleToggleTheme}
-        compactLayout={settings.compactLayout}
-        crispOutput={result.crispOutput}
-        classification={result.classification}
-        onMouseMoveRoot={handleRootMouseMove}
-      >
-        {renderPage()}
-      </SidebarLayout>
+      <WorkspaceTransition target={transitionTarget} reducedMotion={prefersReducedMotion} />
+
+      {activePage === 'intro' ? (
+        <LandingLayout
+          theme={settings.theme}
+          onToggleTheme={handleToggleTheme}
+          onEnterWorkspace={handleEnterWorkspace}
+          onMouseMoveRoot={handleRootMouseMove}
+        >
+          <IntroPage
+            currentResult={result}
+            evaluationCount={evaluations.length}
+            onEnterWorkspace={handleEnterWorkspace}
+          />
+        </LandingLayout>
+      ) : (
+        <SidebarLayout
+          activePage={activePage}
+          onNavigate={handleNavigate}
+          theme={settings.theme}
+          onToggleTheme={handleToggleTheme}
+          compactLayout={settings.compactLayout}
+          crispOutput={result.crispOutput}
+          classification={result.classification}
+          onMouseMoveRoot={handleRootMouseMove}
+        >
+          {renderWorkspacePage()}
+        </SidebarLayout>
+      )}
     </>
   );
 }

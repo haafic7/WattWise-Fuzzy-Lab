@@ -56,6 +56,11 @@ export interface AggregationPoint {
   aggregated: number;
 }
 
+export interface DiscreteSamplePoint {
+  z: number;
+  mu: number;
+}
+
 export interface FuzzyInferenceResult {
   occupancy: number;
   consumption: number;
@@ -67,6 +72,7 @@ export interface FuzzyInferenceResult {
   activatedRules: EvaluatedRule[];
   clippedHeights: MembershipDegrees;
   aggregationCurve: AggregationPoint[];
+  discreteSamples: DiscreteSamplePoint[];
   numeratorAreaMoment: number;
   denominatorArea: number;
   sampleStep: number;
@@ -302,7 +308,7 @@ export function classifyEnergySaving(crispPercent: number): {
  * 2. Rule Evaluation (MIN operator for AND)
  * 3. Implication (Mamdani MIN clipping)
  * 4. Aggregation (MAX operator)
- * 5. Defuzzification (Centroid / Center of Area via trapezoidal integration)
+ * 5. Defuzzification (Discrete Centre of Gravity / COG at z = 0, 10, ..., 100)
  */
 export function runMamdaniInference(
   occupancy: number,
@@ -344,13 +350,13 @@ export function runMamdaniInference(
     }
   }
 
-  // 4. Aggregation (MAX) across 0..100% at step = 0.05% (2001 sample points)
-  const sampleStep = 0.05;
-  const steps = Math.round((VARIABLES.saving.max - VARIABLES.saving.min) / sampleStep);
+  // 4. Aggregation (MAX) across 0..100% at smooth plotting resolution (0.5% step = 201 pts)
+  const plotStep = 0.5;
+  const plotSteps = Math.round((VARIABLES.saving.max - VARIABLES.saving.min) / plotStep);
   const aggregationCurve: AggregationPoint[] = [];
 
-  for (let i = 0; i <= steps; i++) {
-    const z = Number((VARIABLES.saving.min + i * sampleStep).toFixed(4));
+  for (let i = 0; i <= plotSteps; i++) {
+    const z = Number((VARIABLES.saving.min + i * plotStep).toFixed(2));
     const muLow = evaluateMembership(z, VARIABLES.saving.sets.Low);
     const muMedium = evaluateMembership(z, VARIABLES.saving.sets.Medium);
     const muHigh = evaluateMembership(z, VARIABLES.saving.sets.High);
@@ -370,20 +376,27 @@ export function runMamdaniInference(
     });
   }
 
-  // 5. Defuzzification: Centroid (Center of Area) with safe zero-area handling
+  // 5. Defuzzification: Discrete Centre of Gravity (COG) at step = 10% (0, 10, 20, ..., 100)
+  //    COG = Σ [ z_i · μ_A(z_i) ] / Σ [ μ_A(z_i) ]
+  const sampleStep = 10;
+  const discreteSamples: DiscreteSamplePoint[] = [];
   let numeratorAreaMoment = 0;
   let denominatorArea = 0;
 
-  for (let i = 0; i < aggregationCurve.length - 1; i++) {
-    const p1 = aggregationCurve[i];
-    const p2 = aggregationCurve[i + 1];
-    const dz = p2.z - p1.z;
+  for (let z = VARIABLES.saving.min; z <= VARIABLES.saving.max; z += sampleStep) {
+    const muLow = evaluateMembership(z, VARIABLES.saving.sets.Low);
+    const muMedium = evaluateMembership(z, VARIABLES.saving.sets.Medium);
+    const muHigh = evaluateMembership(z, VARIABLES.saving.sets.High);
 
-    const avgMu = 0.5 * (p1.aggregated + p2.aggregated);
-    const avgZMu = 0.5 * (p1.z * p1.aggregated + p2.z * p2.aggregated);
+    const mu = Math.max(
+      Math.min(clippedHeights.Low, muLow),
+      Math.min(clippedHeights.Medium, muMedium),
+      Math.min(clippedHeights.High, muHigh)
+    );
 
-    denominatorArea += avgMu * dz;
-    numeratorAreaMoment += avgZMu * dz;
+    discreteSamples.push({ z, mu });
+    numeratorAreaMoment += z * mu;
+    denominatorArea += mu;
   }
 
   const rawOutput =
@@ -404,10 +417,11 @@ export function runMamdaniInference(
     activatedRules,
     clippedHeights,
     aggregationCurve,
+    discreteSamples,
     numeratorAreaMoment,
     denominatorArea,
     sampleStep,
-    sampleCount: aggregationCurve.length,
+    sampleCount: discreteSamples.length,
     crispOutput,
     classification,
     classificationRange: range,
